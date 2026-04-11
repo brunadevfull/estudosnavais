@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CA-AA/AFN — Sistema de Estudos</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0a1628;--navy2:#0f2040;--navy3:#1a3060;
+  --gold:#c9a84c;--gold2:#e8c96a;
+  --teal:#1d9e75;--teal2:#9FE1CB;
+  --red:#c0392b;
+  --text:#e8e8e8;--text2:#9ab;--text3:#567;
+  --border:rgba(201,168,76,0.2);--border2:rgba(201,168,76,0.4);
+  --card:rgba(15,32,64,0.8);
+  --radius:8px;--radius2:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans',sans-serif;background:var(--navy);color:var(--text);min-height:100vh}
+.mono{font-family:'IBM Plex Mono',monospace}
+.screen{display:none;min-height:100vh}
+.screen.active{display:flex}
+
+/* LOGIN */
+#screen-login{align-items:center;justify-content:center;background:var(--navy);position:relative;overflow:hidden}
+#screen-login::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(201,168,76,0.08),transparent)}
+.login-anchor{width:100%;max-width:400px;padding:2rem;position:relative;z-index:1}
+.login-logo{text-align:center;margin-bottom:2.5rem}
+.login-logo .anchor-symbol{font-size:48px;display:block;margin-bottom:.5rem}
+.login-logo h1{font-size:20px;font-weight:500;letter-spacing:.15em;color:var(--gold);text-transform:uppercase}
+.login-logo p{font-size:12px;color:var(--text2);margin-top:4px;letter-spacing:.05em}
+.login-card{background:var(--card);border:0.5px solid var(--border2);border-radius:var(--radius2);padding:2rem;backdrop-filter:blur(8px)}
+.field{margin-bottom:1.25rem}
+.field label{display:block;font-size:12px;color:var(--text2);margin-bottom:6px;letter-spacing:.06em;text-transform:uppercase}
+.field input,.field select{width:100%;background:rgba(255,255,255,0.05);border:0.5px solid var(--border);border-radius:var(--radius);padding:.7rem .9rem;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:14px;outline:none;transition:border-color .2s}
+.field input:focus,.field select:focus{border-color:var(--gold2)}
+.field select option{background:var(--navy2);color:var(--text)}
+.btn{width:100%;padding:.8rem;border-radius:var(--radius);border:none;cursor:pointer;font-family:'IBM Plex Sans',sans-serif;font-size:14px;font-weight:500;letter-spacing:.04em;transition:all .2s}
+.btn-primary{background:var(--gold);color:var(--navy)}
+.btn-primary:hover{background:var(--gold2)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-secondary{background:transparent;color:var(--gold);border:0.5px solid var(--border2)}
+.btn-secondary:hover{background:rgba(201,168,76,0.1)}
+.login-footer{text-align:center;margin-top:1rem;font-size:12px;color:var(--text3)}
+.login-footer a{color:var(--gold);cursor:pointer}
+.msg{border-radius:var(--radius);padding:.6rem .9rem;font-size:13px;margin-bottom:1rem;display:none}
+.msg.show{display:block}
+.msg.error{background:rgba(192,57,43,0.15);border:0.5px solid rgba(192,57,43,0.4);color:#e74c3c}
+.msg.success{background:rgba(29,158,117,0.15);border:0.5px solid rgba(29,158,117,0.4);color:var(--teal2)}
+.tabs{display:flex;margin-bottom:1.5rem;border-bottom:0.5px solid var(--border)}
+.tab{flex:1;background:none;border:none;padding:.65rem;font-family:'IBM Plex Sans',sans-serif;font-size:13px;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.tab.on{color:var(--gold);border-bottom-color:var(--gold)}
+
+/* APP */
+#screen-app{flex-direction:column}
+.topbar{background:var(--navy2);border-bottom:0.5px solid var(--border);padding:0 1.5rem;height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.topbar-brand{display:flex;align-items:center;gap:.75rem}
+.topbar-brand span{font-size:14px;font-weight:500;color:var(--gold);letter-spacing:.08em;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:1rem}
+.user-badge{font-size:12px;color:var(--text2)}
+.user-badge strong{color:var(--text);font-weight:500}
+.btn-logout{background:transparent;border:0.5px solid var(--border);border-radius:6px;padding:.35rem .75rem;color:var(--text2);font-size:12px;cursor:pointer;font-family:'IBM Plex Sans',sans-serif}
+.btn-logout:hover{border-color:var(--border2);color:var(--text)}
+.nav{background:var(--navy2);border-bottom:0.5px solid var(--border);padding:0 1.5rem;display:flex;overflow-x:auto}
+.nav-btn{background:none;border:none;border-bottom:2px solid transparent;padding:.7rem 1.1rem;color:var(--text2);font-size:13px;font-family:'IBM Plex Sans',sans-serif;cursor:pointer;white-space:nowrap;transition:all .15s}
+.nav-btn:hover{color:var(--text)}
+.nav-btn.active{color:var(--gold);border-bottom-color:var(--gold)}
+.content{flex:1;padding:1.5rem;max-width:1100px;width:100%;margin:0 auto}
+.page{display:none}
+.page.active{display:block}
+
+/* LOADING */
+.loading{display:flex;align-items:center;justify-content:center;padding:3rem;color:var(--text2);font-size:14px;gap:.75rem}
+.spinner{width:20px;height:20px;border:2px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* CARDS / METRICS */
+.card{background:var(--card);border:0.5px solid var(--border);border-radius:var(--radius2);padding:1.25rem}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:1.5rem}
+.metric{background:var(--card);border:0.5px solid var(--border);border-radius:var(--radius);padding:1rem}
+.metric .mlabel{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.metric .mval{font-size:26px;font-weight:500;color:var(--gold);font-family:'IBM Plex Mono',monospace}
+.metric .msub{font-size:11px;color:var(--text3);margin-top:2px}
+
+/* COUNTDOWN */
+.countdown-bar{background:linear-gradient(90deg,rgba(201,168,76,0.15),rgba(201,168,76,0.05));border:0.5px solid var(--border2);border-radius:var(--radius2);padding:1rem 1.5rem;margin-bottom:1.5rem;display:flex;align-items:center;justify-content:space-between}
+.countdown-bar .big{font-size:32px;font-weight:600;color:var(--gold);font-family:'IBM Plex Mono',monospace}
+.countdown-bar .info{font-size:13px;color:var(--text2)}
+.countdown-bar .date{font-size:11px;color:var(--text3);margin-top:2px;font-family:'IBM Plex Mono',monospace}
+
+/* DISCIPLINES */
+.disc-list{display:flex;flex-direction:column;gap:8px}
+.disc-item{background:var(--card);border:0.5px solid var(--border);border-radius:var(--radius2);overflow:hidden}
+.disc-header{padding:.9rem 1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+.disc-header:hover{background:rgba(201,168,76,0.05)}
+.disc-left{display:flex;align-items:center;gap:.75rem}
+.disc-tag{font-size:10px;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+.tag-geral{background:rgba(201,168,76,0.15);color:var(--gold)}
+.tag-naval{background:rgba(29,158,117,0.15);color:var(--teal2)}
+.disc-name{font-size:14px;font-weight:500;color:var(--text)}
+.disc-right{display:flex;align-items:center;gap:.75rem}
+.disc-pct{font-size:13px;font-family:'IBM Plex Mono',monospace;color:var(--gold)}
+.prog-wrap{width:80px;height:4px;background:rgba(255,255,255,0.08);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;background:var(--gold);border-radius:2px;transition:width .3s}
+.disc-arrow{font-size:12px;color:var(--text3);transition:transform .2s}
+.disc-item.open .disc-arrow{transform:rotate(90deg)}
+.topics-list{display:none;padding:.5rem 1.1rem 1rem;border-top:0.5px solid var(--border)}
+.disc-item.open .topics-list{display:flex;flex-direction:column;gap:4px}
+.topic-row{display:flex;align-items:center;gap:.7rem;padding:.45rem .5rem;border-radius:6px;cursor:pointer;transition:background .15s}
+.topic-row:hover{background:rgba(255,255,255,0.04)}
+.topic-row.done .topic-text{text-decoration:line-through;color:var(--text3)}
+.chk{width:16px;height:16px;border:0.5px solid var(--text3);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--navy);transition:all .15s}
+.chk.on{background:var(--teal);border-color:var(--teal)}
+.topic-text{font-size:13px;color:var(--text2)}
+
+/* CHIPS */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:1rem}
+.chip{font-size:12px;padding:4px 12px;border-radius:20px;border:0.5px solid var(--border);cursor:pointer;color:var(--text2);background:transparent;font-family:'IBM Plex Sans',sans-serif;transition:all .15s}
+.chip:hover{border-color:var(--border2);color:var(--text)}
+.chip.on{background:rgba(201,168,76,0.15);border-color:var(--gold);color:var(--gold)}
+
+/* HEATMAP */
+.heatmap-labels{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:3px}
+.hm-label{font-size:10px;color:var(--text3);text-align:center;font-family:'IBM Plex Mono',monospace}
+.heatmap-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:1.5rem}
+.hm-day{aspect-ratio:1;border-radius:3px;border:0.5px solid rgba(255,255,255,0.05);background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace}
+.hm-day.h1{background:rgba(29,158,117,0.2);border-color:rgba(29,158,117,0.3)}
+.hm-day.h2{background:rgba(29,158,117,0.4);border-color:rgba(29,158,117,0.5);color:#9FE1CB}
+.hm-day.h3{background:rgba(29,158,117,0.7);border-color:#1d9e75;color:#fff}
+.hm-day.today{box-shadow:0 0 0 1.5px var(--gold)}
+.hm-day.empty{opacity:0}
+
+/* LOG */
+.log-form{background:var(--card);border:0.5px solid var(--border);border-radius:var(--radius2);padding:1rem;margin-bottom:1.5rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.log-form label{font-size:12px;color:var(--text2)}
+.log-form select,.log-form input[type=number]{background:rgba(255,255,255,0.05);border:0.5px solid var(--border);border-radius:6px;padding:.4rem .6rem;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:13px;outline:none}
+.btn-sm{padding:.4rem .9rem;border-radius:6px;border:none;cursor:pointer;font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:500;background:var(--gold);color:var(--navy);transition:all .2s}
+.btn-sm:hover{background:var(--gold2)}
+.btn-sm:disabled{opacity:.5;cursor:not-allowed}
+
+/* QUESTOES */
+.q-card{background:var(--card);border:0.5px solid var(--border);border-radius:var(--radius2);padding:1.5rem;margin-bottom:1rem}
+.q-meta{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap}
+.q-badge{font-size:11px;padding:2px 8px;border-radius:4px}
+.q-num{color:var(--text3);font-size:12px;font-family:'IBM Plex Mono',monospace}
+.q-text{font-size:14px;color:var(--text);line-height:1.7;margin-bottom:1rem}
+.q-options{display:flex;flex-direction:column;gap:6px}
+.q-opt{display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .75rem;border-radius:6px;border:0.5px solid var(--border);cursor:pointer;font-size:13px;color:var(--text2);transition:all .15s}
+.q-opt:hover{border-color:var(--border2);color:var(--text)}
+.q-opt.selected{border-color:var(--gold);color:var(--gold);background:rgba(201,168,76,0.08)}
+.q-opt.correct{border-color:var(--teal);color:var(--teal2);background:rgba(29,158,117,0.1)}
+.q-opt.wrong{border-color:var(--red);color:#e74c3c;background:rgba(192,57,43,0.1)}
+.q-opt-letter{font-family:'IBM Plex Mono',monospace;font-weight:500;flex-shrink:0}
+.q-feedback{margin-top:.75rem;padding:.75rem;border-radius:6px;font-size:13px;display:none}
+.q-feedback.show{display:block}
+.q-feedback.ok{background:rgba(29,158,117,0.1);border:0.5px solid rgba(29,158,117,0.3);color:var(--teal2)}
+.q-feedback.err{background:rgba(192,57,43,0.1);border:0.5px solid rgba(192,57,43,0.3);color:#e74c3c}
+.q-nav{display:flex;align-items:center;gap:.75rem;margin-top:1rem}
+.q-score{font-size:12px;color:var(--text2);margin-left:auto;font-family:'IBM Plex Mono',monospace}
+
+/* PLANO */
+.plano-tip{background:rgba(29,158,117,0.08);border:0.5px solid rgba(29,158,117,0.25);border-radius:var(--radius);padding:.875rem;font-size:13px;color:var(--teal2);line-height:1.6;margin-bottom:1rem}
+.plano-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:1rem}
+.plano-day{background:var(--card);border:0.5px solid var(--border);border-radius:var(--radius);padding:.8rem}
+.plano-day .pd-label{font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:.4rem}
+.plano-day .pd-disc{font-size:13px;font-weight:500;color:var(--text);margin-bottom:2px}
+.plano-day .pd-time{font-size:11px;color:var(--text2)}
+.plano-day.hoje{border-color:var(--gold);background:rgba(201,168,76,0.05)}
+.plano-day.hoje .pd-label{color:var(--gold)}
+
+/* UTILS */
+.section-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem}
+.section-hd h2{font-size:16px;font-weight:500;color:var(--text)}
+.page-title{font-size:20px;font-weight:500;color:var(--text);margin-bottom:.25rem}
+.page-sub{font-size:13px;color:var(--text2);margin-bottom:1.5rem}
+.divider{height:0.5px;background:var(--border);margin:1.5rem 0}
+.badge-num{font-size:11px;background:rgba(201,168,76,0.15);color:var(--gold);padding:2px 7px;border-radius:4px;font-family:'IBM Plex Mono',monospace}
+.disc-tag{font-size:10px;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.06em;font-weight:500;display:inline-block}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="screen-login" class="screen active">
+  <div class="login-anchor">
+    <div class="login-logo">
+      <span class="anchor-symbol">⚓</span>
+      <h1>CA-AA / AFN</h1>
+      <p>Sistema de Estudos — Marinha do Brasil</p>
+    </div>
+    <div class="login-card">
+      <div class="tabs">
+        <button class="tab on" onclick="switchTab('login',this)">Entrar</button>
+        <button class="tab" onclick="switchTab('register',this)">Criar conta</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <div id="form-login">
+        <div class="msg error" id="login-err"></div>
+        <div class="field"><label>E-mail</label><input type="email" id="login-email" placeholder="seu@email.com" autocomplete="email"></div>
+        <div class="field"><label>Senha</label><input type="password" id="login-pass" placeholder="••••••••"></div>
+        <button class="btn btn-primary" id="btn-login" onclick="doLogin()">Entrar</button>
+      </div>
+
+      <!-- REGISTER FORM -->
+      <div id="form-register" style="display:none">
+        <div class="msg error" id="reg-err"></div>
+        <div class="msg success" id="reg-ok"></div>
+        <div class="field"><label>Nome completo</label><input type="text" id="reg-name" placeholder="Seu nome"></div>
+        <div class="field"><label>E-mail</label><input type="email" id="reg-email" placeholder="seu@email.com"></div>
+        <div class="field"><label>Senha</label><input type="password" id="reg-pass" placeholder="Mínimo 6 caracteres"></div>
+        <div class="field"><label>Corpo</label>
+          <select id="reg-corpo">
+            <option value="CPA">CPA — Corpo de Praças da Armada</option>
+            <option value="CAP">CAP — Corpo Auxiliar de Praças</option>
+            <option value="CPFN">CPFN — Corpo de Praças de Fuzileiros Navais</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" id="btn-register" onclick="doRegister()">Criar conta</button>
+      </div>
+
+      <div class="login-footer" style="margin-top:.875rem;font-size:11px;color:var(--text3)">
+        Dados sincronizados com segurança via Supabase
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="screen-app" class="screen">
+  <div class="topbar">
+    <div class="topbar-brand"><span>⚓ CA-AA / AFN</span></div>
+    <div class="topbar-right">
+      <div class="user-badge">Olá, <strong id="user-display"></strong></div>
+      <button class="btn-logout" onclick="doLogout()">Sair</button>
+    </div>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn active" onclick="goPage('dashboard',this)">Dashboard</button>
+    <button class="nav-btn" onclick="goPage('disciplinas',this)">Disciplinas</button>
+    <button class="nav-btn" onclick="goPage('questoes',this)">Questões</button>
+    <button class="nav-btn" onclick="goPage('plano',this)">Plano de estudos</button>
+    <button class="nav-btn" onclick="goPage('estatisticas',this)">Estatísticas</button>
+  </nav>
+  <div class="content">
+
+    <div class="page active" id="page-dashboard">
+      <div class="countdown-bar">
+        <div>
+          <div class="info">Prova escrita — PEO + Redação</div>
+          <div class="big" id="cd-dias">— dias</div>
+          <div class="date">27 OUT 2024</div>
+        </div>
+        <div style="text-align:right">
+          <div class="info">CPA · CAP · CPFN</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">39 vagas totais</div>
+        </div>
+      </div>
+      <div class="metrics" id="dash-metrics"><div class="loading"><div class="spinner"></div>Carregando...</div></div>
+      <div class="section-hd"><h2>Progresso por disciplina</h2></div>
+      <div id="dash-disc-summary" style="display:flex;flex-direction:column;gap:6px;margin-bottom:1.5rem"></div>
+      <div class="section-hd"><h2>Heatmap — <span id="hm-month-label"></span></h2></div>
+      <div class="heatmap-labels" id="hm-labels"></div>
+      <div class="heatmap-grid" id="heatmap"></div>
+      <div class="log-form">
+        <label>Registrar estudo de hoje:</label>
+        <select id="log-disc-sel" style="min-width:180px"></select>
+        <input type="number" id="log-horas" min="0.5" max="12" step="0.5" value="1" style="width:70px">
+        <label style="font-size:12px;color:var(--text2)">hora(s)</label>
+        <button class="btn-sm" id="btn-log" onclick="logStudy()">Registrar</button>
+      </div>
+    </div>
+
+    <div class="page" id="page-disciplinas">
+      <div class="page-title">Disciplinas</div>
+      <div class="page-sub">Marque os tópicos conforme você estuda. Progresso salvo na nuvem.</div>
+      <div class="chips" id="disc-chips"></div>
+      <div id="disc-list"><div class="loading"><div class="spinner"></div>Carregando...</div></div>
+    </div>
+
+    <div class="page" id="page-questoes">
+      <div class="page-title">Banco de questões</div>
+      <div class="page-sub">Questões estilo CA-AA/AFN com gabarito comentado.</div>
+      <div class="chips" id="q-chips"></div>
+      <div id="q-content"></div>
+    </div>
+
+    <div class="page" id="page-plano">
+      <div class="page-title">Plano de estudos</div>
+      <div class="page-sub">Cronograma gerado com base no seu progresso e dias até a prova.</div>
+      <div id="plano-content"><div class="loading"><div class="spinner"></div>Carregando...</div></div>
+    </div>
+
+    <div class="page" id="page-estatisticas">
+      <div class="page-title">Estatísticas</div>
+      <div class="page-sub">Visão geral do seu desempenho.</div>
+      <div id="stats-content"><div class="loading"><div class="spinner"></div>Carregando...</div></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ===================== SUPABASE =====================
+const SUPA_URL = 'https://sjjkfuxtvxxcajwtstdg.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNqamtmdXh0dnh4Y2Fqd3RzdGRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5MTc3MDEsImV4cCI6MjA5MTQ5MzcwMX0.r2HCe4Q1MWG0s-p_VCvnNhaK8Fxhyl2eT_wxiRGYRkQ';
+const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+
+// ===================== DADOS DO EDITAL =====================
+const DISCIPLINES = [
+  {id:'port',name:'Português',cat:'geral',topics:['Interpretação e compreensão de textos','Coesão e coerência textual','Classes de palavras e flexão','Organização sintática da frase e do período','Concordância nominal e verbal','Regência nominal e verbal','Pronomes relativos e colocação pronominal','Acentuação gráfica, pontuação e ortografia','Figuras de linguagem e relações de sentido','Tipos e gêneros textuais']},
+  {id:'mat',name:'Matemática',cat:'geral',topics:['Conjuntos — operações e propriedades','Funções reais — domínio, contradomínio, gráfico','Função polinomial e funções racionais','Função exponencial e logarítmica','Funções trigonométricas e inversas','Sequências aritméticas (PA)','Sequências geométricas (PG)','Combinatória e probabilidade','Números complexos','Polinômios — operações e teoremas','Equações e inequações algébricas','Matrizes e determinantes','Sistemas lineares','Geometria plana — áreas e relações métricas','Geometria espacial — volumes e áreas','Trigonometria — identidades e equações','Vetores no ℝ² e ℝ³','Geometria analítica — reta, plano, cônicas','Estatística descritiva']},
+  {id:'hist',name:'História Militar-Naval',cat:'geral',topics:['Civilizações mediterrâneas e espaços marítimos','Expansão marítima portuguesa','Expansão marítima espanhola','Poder naval nos conflitos europeus','Guerras Napoleônicas e poder naval','Marinha Imperial e Independência do Brasil','Conflitos internos — 1º Reinado e Regência','Guerra Cisplatina','Campanha contra Oribe e Rosas','Revolução Industrial e novas tecnologias navais','Guerra da Tríplice Aliança','Marinha na República Velha','1ª Guerra Mundial — papel das marinhas','DNOG — Divisão Naval em Operações de Guerra','2ª Guerra Mundial','Marinha do Brasil na 2ª Guerra Mundial','Poder naval pós-guerra','Programa Antártico Brasileiro']},
+  {id:'geo',name:'Geografia Econômica',cat:'geral',topics:['Regionalização e sistema-mundo','Desenvolvimento e subdesenvolvimento','Globalização e blocos econômicos','Papel do Estado e do mercado','População mundial e crescimento','Fluxos migratórios','Industrialização — Taylorismo, Fordismo, Toyotismo','Geopolítica da energia','Mudanças climáticas e biodiversidade','Geopolítica pós-2ª Guerra Mundial','EUA — formação e política externa','União Europeia','Rússia — transição sistêmica','China — ascensão ao poder global','América Latina — integração e crises','Oriente Médio — geopolítica','Antártica e PROANTAR','Território brasileiro — formação e dinâmica','Questão ambiental brasileira']},
+  {id:'ord',name:'Ordenança e Liderança',cat:'naval',topics:['Organização da Armada','Deveres do pessoal e dos oficiais','Serviço de oficiais','Atributos de oficiais e praças','Tradições navais','Tratamento verbal e escrito','Elementos conceituais de liderança','Exercício da liderança na MB','Principais atributos do líder','Juramento à Bandeira e Rosa das Virtudes','Orientação sobre expedição de ordens']},
+  {id:'proc',name:'Procedimentos Marinheiros',cat:'naval',topics:['Embarcações miúdas — tipos e características','Apresentação marinheira','Segurança da tripulação a bordo','Incêndio — conceitos e classes','Agentes extintores','Extintores portáteis','Organização de Combate do CAV','Organização Administrativa do CAV','Grupo de Socorro Externo']},
+  {id:'jus',name:'Justiça e Disciplina',cat:'naval',topics:['Disposições gerais — DGPM-315','Sindicância','Inquérito Policial Militar','Deserção','Prisão em flagrante','Execução penal']},
+  {id:'doc',name:'Documentação Administrativa',cat:'naval',topics:['Conceito e classificação dos documentos','Gestão de documentos na MB','Documentos digitais','Tipos de documentos administrativos — SGM-105']},
+  {id:'cer',name:'Cerimonial da MB',cat:'naval',topics:['Considerações gerais','Bandeiras — tipos e uso','Salvas','Visitas e honras aos oficiais','Honras a autoridades civis e militares','Datas festivas','Honras fúnebres','Disposição de bandeiras e pavilhões']},
+  {id:'leg',name:'Legislação Militar-Naval',cat:'naval',topics:['Obrigações e deveres dos militares','Direitos e prerrogativas dos militares','Contravenções disciplinares','Penas disciplinares','Parte, prisão imediata e recursos']},
+];
+
+const QUESTIONS = [
+  {id:1,disc:'port',text:'Assinale a alternativa em que a concordância verbal está CORRETA:',opts:['Fazem dez anos que não o vejo.','Houveram muitos problemas na inspeção.','Existem na MB tradições centenárias.','Faz muitos anos que ele serve na Armada.'],answer:2,exp:'O verbo "existir" concorda com o sujeito plural "tradições". "Fazer" e "haver" no sentido de tempo/existência são impessoais e ficam no singular.'},
+  {id:2,disc:'port',text:'Em "O comandante, cujas ordens foram cumpridas, recebeu elogios", o pronome relativo "cujas" indica:',opts:['Causa entre as orações','Posse — as ordens pertencem ao comandante','Condição para os elogios','Oposição entre as ações'],answer:1,exp:'"Cujas" é pronome relativo possessivo, equivalente a "de quem/do qual". Indica que as ordens são do comandante.'},
+  {id:3,disc:'mat',text:'O conjunto solução de |2x − 4| < 6 é:',opts:['x < 5','−1 < x < 5','x > −1','−5 < x < 1'],answer:1,exp:'|2x−4| < 6 ⟹ −6 < 2x−4 < 6 ⟹ −2 < 2x < 10 ⟹ −1 < x < 5.'},
+  {id:4,disc:'mat',text:'Uma PA tem primeiro termo 3 e razão 4. O décimo termo é:',opts:['39','43','47','51'],answer:0,exp:'aₙ = a₁ + (n−1)r = 3 + 9×4 = 39.'},
+  {id:5,disc:'mat',text:'Quantos anagramas distintos tem a palavra ARMADA?',opts:['720','360','120','180'],answer:2,exp:'6 letras com A repetido 3 vezes: 6!/3! = 720/6 = 120.'},
+  {id:6,disc:'hist',text:'A DNOG (Divisão Naval em Operações de Guerra) foi criada para atuar na:',opts:['2ª Guerra Mundial, no Atlântico Sul','1ª Guerra Mundial, patrulhando o Atlântico Norte','Guerra da Tríplice Aliança, no Rio Paraguai','Guerra Cisplatina, na região do Prata'],answer:1,exp:'A DNOG foi criada em 1917 para a 1ª Guerra Mundial, operando no Atlântico Norte em apoio aos Aliados.'},
+  {id:7,disc:'hist',text:'A Batalha Naval do Riachuelo (1865) foi decisiva pois:',opts:['Encerrou a Guerra do Paraguai','Garantiu o domínio fluvial brasileiro, isolando as forças paraguaias','Permitiu a entrada terrestre em Assunção','Destruiu toda a frota paraguaia'],answer:1,exp:'Riachuelo garantiu ao Brasil o controle dos rios, impedindo reforços ao Paraguai — ponto de inflexão na guerra.'},
+  {id:8,disc:'geo',text:'O PROANTAR é coordenado pela:',opts:['SECIRM — ligada à Marinha do Brasil','Ministério do Meio Ambiente','IBAMA em parceria com o CNPq','Força Aérea Brasileira'],answer:0,exp:'O PROANTAR é coordenado pela Comissão Interministerial para os Recursos do Mar (SECIRM), órgão vinculado à Marinha.'},
+  {id:9,disc:'ord',text:'Segundo a EMA-137, liderança na MB é definida como:',opts:['Autoridade formal e hierarquia rígida','Influência interpessoal orientada para os objetivos da organização','Disciplina e punição como ferramentas centrais','Competência técnica exclusivamente'],answer:1,exp:'A EMA-137 define liderança como processo de influência interpessoal para conduzir pessoas ao alcance dos objetivos organizacionais.'},
+  {id:10,disc:'jus',text:'Conforme a DGPM-315, a sindicância tem por objetivo:',opts:['Apurar infrações penais com indiciamento','Apurar irregularidades administrativas e recomendar medidas corretivas','Substituir o IPM em todos os casos','Aplicar diretamente penas disciplinares'],answer:1,exp:'A sindicância é procedimento administrativo para apurar irregularidades e indicar medidas saneadoras, sem caráter penal direto.'},
+];
+
+// ===================== ESTADO =====================
+let currentUser = null;
+let userProfile = null;
+let checkedTopics = {};
+let studyLogs = [];
+let qScores = {};
+let discFilter = 'all';
+let qFilter = 'all';
+let qIdx = 0;
+let qAnswered = false;
+let filteredQs = [];
+
+// ===================== AUTH =====================
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById('form-login').style.display = tab === 'login' ? 'block' : 'none';
+  document.getElementById('form-register').style.display = tab === 'register' ? 'block' : 'none';
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  const errEl = document.getElementById('login-err');
+  const btn = document.getElementById('btn-login');
+  errEl.classList.remove('show');
+  btn.disabled = true; btn.textContent = 'Entrando...';
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+  btn.disabled = false; btn.textContent = 'Entrar';
+  if (error) { errEl.textContent = 'E-mail ou senha incorretos.'; errEl.classList.add('show'); return; }
+  currentUser = data.user;
+  await loadProfile();
+  await enterApp();
+}
+
+async function doRegister() {
+  const name = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pass = document.getElementById('reg-pass').value;
+  const corpo = document.getElementById('reg-corpo').value;
+  const errEl = document.getElementById('reg-err');
+  const okEl = document.getElementById('reg-ok');
+  const btn = document.getElementById('btn-register');
+  errEl.classList.remove('show'); okEl.classList.remove('show');
+  if (!name || !email || !pass) { errEl.textContent = 'Preencha todos os campos.'; errEl.classList.add('show'); return; }
+  if (pass.length < 6) { errEl.textContent = 'Senha mínima: 6 caracteres.'; errEl.classList.add('show'); return; }
+  btn.disabled = true; btn.textContent = 'Criando...';
+  const { data, error } = await sb.auth.signUp({ email, password: pass });
+  btn.disabled = false; btn.textContent = 'Criar conta';
+  if (error) { errEl.textContent = error.message; errEl.classList.add('show'); return; }
+  if (data.user) {
+    await sb.from('profiles').upsert({ id: data.user.id, name, corpo });
+    currentUser = data.user;
+    userProfile = { name, corpo };
+    await enterApp();
+  } else {
+    okEl.textContent = 'Confirme seu e-mail para ativar a conta.';
+    okEl.classList.add('show');
+  }
+}
+
+async function doLogout() {
+  await sb.auth.signOut();
+  currentUser = null; userProfile = null;
+  checkedTopics = {}; studyLogs = {}; qScores = {};
+  document.getElementById('screen-app').classList.remove('active');
+  document.getElementById('screen-login').classList.add('active');
+}
+
+async function loadProfile() {
+  const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
+  userProfile = data;
+}
+
+// ===================== CARREGAR DADOS =====================
+async function loadUserData() {
+  const uid = currentUser.id;
+  const [tp, logs, qs] = await Promise.all([
+    sb.from('topic_progress').select('*').eq('user_id', uid),
+    sb.from('study_logs').select('*').eq('user_id', uid),
+    sb.from('question_scores').select('*').eq('user_id', uid),
+  ]);
+  checkedTopics = {};
+  (tp.data || []).forEach(r => { if (r.done) checkedTopics[r.disc_id + '|' + r.topic] = true; });
+  studyLogs = logs.data || [];
+  qScores = {};
+  (qs.data || []).forEach(r => { qScores[r.question_id] = r.correct; });
+}
+
+async function enterApp() {
+  await loadUserData();
+  document.getElementById('user-display').textContent = userProfile?.name || currentUser.email;
+  document.getElementById('screen-login').classList.remove('active');
+  document.getElementById('screen-app').classList.add('active');
+  renderDashboard();
+  populateLogSel();
+  const prova = new Date('2024-10-27');
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const diff = Math.max(0, Math.ceil((prova - hoje) / 86400000));
+  document.getElementById('cd-dias').textContent = diff + ' dias';
+  document.getElementById('hm-month-label').textContent = new Date().toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
+}
+
+// Checar sessão ao carregar
+sb.auth.getSession().then(async ({ data }) => {
+  if (data.session) {
+    currentUser = data.session.user;
+    await loadProfile();
+    await enterApp();
+  }
+});
+
+// ===================== PROGRESSO =====================
+function getProgress() {
+  let total = 0, done = 0;
+  const byDisc = {};
+  DISCIPLINES.forEach(d => {
+    const dd = d.topics.filter(t => checkedTopics[d.id + '|' + t]).length;
+    byDisc[d.id] = { done: dd, total: d.topics.length, pct: Math.round(dd / d.topics.length * 100) };
+    total += d.topics.length; done += dd;
+  });
+  return { total, done, pct: Math.round(done / total * 100), byDisc };
+}
+
+function getTotalHoras() { return studyLogs.reduce((s, l) => s + l.hours, 0); }
+function getStudiedDays() { return new Set(studyLogs.map(l => l.logged_date)).size; }
+
+// ===================== DASHBOARD =====================
+function renderDashboard() {
+  const prog = getProgress();
+  const horas = getTotalHoras();
+  const dias = getStudiedDays();
+  document.getElementById('dash-metrics').innerHTML = `
+    <div class="metric"><div class="mlabel">Tópicos concluídos</div><div class="mval">${prog.done}</div><div class="msub">de ${prog.total} total</div></div>
+    <div class="metric"><div class="mlabel">Progresso geral</div><div class="mval">${prog.pct}%</div><div class="msub">do edital</div></div>
+    <div class="metric"><div class="mlabel">Horas estudadas</div><div class="mval">${horas.toFixed(1)}</div><div class="msub">total registrado</div></div>
+    <div class="metric"><div class="mlabel">Dias estudados</div><div class="mval">${dias}</div><div class="msub">dias únicos</div></div>
+  `;
+  document.getElementById('dash-disc-summary').innerHTML = DISCIPLINES.map(d => {
+    const p = prog.byDisc[d.id];
+    const color = d.cat === 'geral' ? 'var(--gold)' : 'var(--teal)';
+    return `<div style="display:flex;align-items:center;gap:.75rem;padding:.4rem 0;border-bottom:0.5px solid var(--border)">
+      <span style="font-size:12px;color:var(--text2);width:200px;flex-shrink:0">${d.name}</span>
+      <div style="flex:1;height:4px;background:rgba(255,255,255,0.08);border-radius:2px;overflow:hidden"><div style="height:100%;width:${p.pct}%;background:${color};border-radius:2px"></div></div>
+      <span style="font-size:12px;font-family:'IBM Plex Mono',monospace;color:${color};width:34px;text-align:right">${p.pct}%</span>
+    </div>`;
+  }).join('');
+  renderHeatmap();
+}
+
+function renderHeatmap() {
+  const labels = ['D','S','T','Q','Q','S','S'];
+  document.getElementById('hm-labels').innerHTML = labels.map(l => `<div class="hm-label">${l}</div>`).join('');
+  const now = new Date();
+  const year = now.getFullYear(), month = now.getMonth();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const firstDay = new Date(year, month, 1).getDay();
+  const dayMap = {};
+  studyLogs.forEach(l => {
+    const d = new Date(l.logged_date);
+    if (d.getFullYear() === year && d.getMonth() === month) {
+      const day = d.getDate();
+      dayMap[day] = (dayMap[day] || 0) + l.hours;
+    }
+  });
+  const hm = document.getElementById('heatmap');
+  hm.innerHTML = '';
+  for (let i = 0; i < firstDay; i++) { const e = document.createElement('div'); e.className = 'hm-day empty'; hm.appendChild(e); }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const el = document.createElement('div'); el.className = 'hm-day';
+    const h = dayMap[d] || 0;
+    if (h >= 3) el.classList.add('h3');
+    else if (h >= 2) el.classList.add('h2');
+    else if (h >= 0.5) el.classList.add('h1');
+    if (d === now.getDate()) el.classList.add('today');
+    el.textContent = d;
+    hm.appendChild(el);
+  }
+}
+
+function populateLogSel() {
+  document.getElementById('log-disc-sel').innerHTML = DISCIPLINES.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+}
+
+async function logStudy() {
+  const discId = document.getElementById('log-disc-sel').value;
+  const hours = parseFloat(document.getElementById('log-horas').value) || 1;
+  const btn = document.getElementById('btn-log');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+  const logged_date = new Date().toISOString().slice(0, 10);
+  const { data } = await sb.from('study_logs').insert({ user_id: currentUser.id, disc_id: discId, hours, logged_date }).select().single();
+  if (data) studyLogs.push(data);
+  btn.disabled = false; btn.textContent = 'Registrar';
+  renderDashboard();
+}
+
+// ===================== DISCIPLINAS =====================
+function renderDisciplinas() {
+  document.getElementById('disc-chips').innerHTML = `
+    <div class="chip ${discFilter==='all'?'on':''}" onclick="setDiscFilter('all',this)">Todas</div>
+    <div class="chip ${discFilter==='geral'?'on':''}" onclick="setDiscFilter('geral',this)">Conhecimentos gerais</div>
+    <div class="chip ${discFilter==='naval'?'on':''}" onclick="setDiscFilter('naval',this)">Militar-naval</div>
+  `;
+  const prog = getProgress();
+  const list = document.getElementById('disc-list');
+  list.innerHTML = '';
+  DISCIPLINES.filter(d => discFilter === 'all' || d.cat === discFilter).forEach(d => {
+    const p = prog.byDisc[d.id];
+    const color = d.cat === 'geral' ? 'var(--gold)' : 'var(--teal)';
+    const tagClass = d.cat === 'geral' ? 'tag-geral' : 'tag-naval';
+    const item = document.createElement('div');
+    item.className = 'disc-item';
+    item.innerHTML = `
+      <div class="disc-header">
+        <div class="disc-left">
+          <span class="disc-tag ${tagClass}">${d.cat === 'geral' ? 'Geral' : 'Naval'}</span>
+          <span class="disc-name">${d.name}</span>
+          <span class="badge-num">${p.done}/${p.total}</span>
+        </div>
+        <div class="disc-right">
+          <span class="disc-pct" style="color:${color}">${p.pct}%</span>
+          <div class="prog-wrap"><div class="prog-fill" style="width:${p.pct}%;background:${color}"></div></div>
+          <span class="disc-arrow">▶</span>
+        </div>
+      </div>
+      <div class="topics-list">
+        ${d.topics.map(t => {
+          const k = d.id + '|' + t;
+          const ok = !!checkedTopics[k];
+          return `<div class="topic-row${ok?' done':''}" data-disc="${d.id}" data-topic="${t.replace(/"/g,'&quot;')}">
+            <div class="chk${ok?' on':''}">${ok ? '✓' : ''}</div>
+            <span class="topic-text">${t}</span>
+          </div>`;
+        }).join('')}
+      </div>`;
+    item.querySelector('.disc-header').addEventListener('click', () => item.classList.toggle('open'));
+    item.querySelectorAll('.topic-row').forEach(row => {
+      row.addEventListener('click', () => toggleTopic(row.dataset.disc, row.dataset.topic, row));
+    });
+    list.appendChild(item);
+  });
+}
+
+function setDiscFilter(f) { discFilter = f; renderDisciplinas(); }
+
+async function toggleTopic(discId, topic, row) {
+  const k = discId + '|' + topic;
+  const newVal = !checkedTopics[k];
+  checkedTopics[k] = newVal;
+  row.classList.toggle('done', newVal);
+  const chk = row.querySelector('.chk');
+  chk.classList.toggle('on', newVal);
+  chk.textContent = newVal ? '✓' : '';
+  await sb.from('topic_progress').upsert({ user_id: currentUser.id, disc_id: discId, topic, done: newVal }, { onConflict: 'user_id,disc_id,topic' });
+  const prog = getProgress();
+  const p = prog.byDisc[discId];
+  const disc = DISCIPLINES.find(d => d.id === discId);
+  const color = disc.cat === 'geral' ? 'var(--gold)' : 'var(--teal)';
+  const item = row.closest('.disc-item');
+  item.querySelector('.disc-pct').textContent = p.pct + '%';
+  item.querySelector('.prog-fill').style.width = p.pct + '%';
+  item.querySelector('.badge-num').textContent = p.done + '/' + p.total;
+}
+
+// ===================== QUESTÕES =====================
+function renderQuestoes() {
+  const discOpts = DISCIPLINES.map(d => `<div class="chip ${qFilter===d.id?'on':''}" onclick="setQFilter('${d.id}',this)">${d.name}</div>`).join('');
+  document.getElementById('q-chips').innerHTML = `<div class="chip ${qFilter==='all'?'on':''}" onclick="setQFilter('all',this)">Todas</div>${discOpts}`;
+  filteredQs = qFilter === 'all' ? QUESTIONS : QUESTIONS.filter(q => q.disc === qFilter);
+  if (qIdx >= filteredQs.length) qIdx = 0;
+  renderCurrentQ();
+}
+
+function setQFilter(f) { qFilter = f; qIdx = 0; qAnswered = false; renderQuestoes(); }
+
+function renderCurrentQ() {
+  const el = document.getElementById('q-content');
+  if (!filteredQs.length) { el.innerHTML = '<div style="color:var(--text2);font-size:14px;padding:1rem">Nenhuma questão nesta disciplina ainda.</div>'; return; }
+  const q = filteredQs[qIdx];
+  const disc = DISCIPLINES.find(d => d.id === q.disc);
+  const total = Object.keys(qScores).length;
+  const acertos = Object.values(qScores).filter(Boolean).length;
+  el.innerHTML = `
+    <div class="q-card">
+      <div class="q-meta">
+        <span class="q-badge tag-${disc.cat}">${disc.name}</span>
+        <span class="q-num">Q${q.id} — ${qIdx+1}/${filteredQs.length}</span>
+      </div>
+      <div class="q-text">${q.text}</div>
+      <div class="q-options">
+        ${q.opts.map((o,i) => `<div class="q-opt" onclick="answerQ(${i})" id="qopt-${i}"><span class="q-opt-letter">${String.fromCharCode(65+i)}.</span><span>${o}</span></div>`).join('')}
+      </div>
+      <div class="q-feedback" id="q-fb"></div>
+    </div>
+    <div class="q-nav">
+      <button class="btn-sm" style="background:transparent;border:0.5px solid var(--border);color:var(--text2)" onclick="prevQ()">← Anterior</button>
+      <button class="btn-sm" onclick="nextQ()">Próxima →</button>
+      <span class="q-score">${total > 0 ? acertos+'/'+total+' ('+Math.round(acertos/total*100)+'%)' : '—'} acertos</span>
+    </div>`;
+  qAnswered = false;
+}
+
+async function answerQ(i) {
+  if (qAnswered) return;
+  qAnswered = true;
+  const q = filteredQs[qIdx];
+  const correct = q.answer;
+  qScores[q.id] = (i === correct);
+  await sb.from('question_scores').upsert({ user_id: currentUser.id, question_id: q.id, correct: i === correct }, { onConflict: 'user_id,question_id' });
+  document.querySelectorAll('.q-opt').forEach((el, idx) => {
+    if (idx === correct) el.classList.add('correct');
+    else if (idx === i && i !== correct) el.classList.add('wrong');
+  });
+  const fb = document.getElementById('q-fb');
+  fb.className = 'q-feedback show ' + (i === correct ? 'ok' : 'err');
+  fb.textContent = (i === correct ? '✓ Correto! ' : '✗ Incorreto. ') + q.exp;
+}
+
+function nextQ() { qIdx = (qIdx+1) % filteredQs.length; qAnswered = false; renderCurrentQ(); }
+function prevQ() { qIdx = (qIdx-1+filteredQs.length) % filteredQs.length; qAnswered = false; renderCurrentQ(); }
+
+// ===================== PLANO =====================
+function renderPlano() {
+  const prova = new Date('2024-10-27');
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const dias = Math.max(0, Math.ceil((prova - hoje) / 86400000));
+  const prog = getProgress();
+  const sorted = [...DISCIPLINES].sort((a,b) => prog.byDisc[a.id].pct - prog.byDisc[b.id].pct);
+  const fraco = sorted.slice(0,3);
+  const days = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const week = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(hoje); d.setDate(hoje.getDate()+i);
+    const disc = sorted[i % sorted.length];
+    const isFDS = d.getDay() === 0 || d.getDay() === 6;
+    week.push({ label: days[d.getDay()]+' '+d.getDate(), disc: disc.name, horas: isFDS ? 3 : 2, isHoje: i === 0 });
+  }
+  document.getElementById('plano-content').innerHTML = `
+    <div class="plano-tip">Foco prioritário: ${fraco.map(d=>`<strong>${d.name}</strong> (${prog.byDisc[d.id].pct}%)`).join(', ')}. Menor progresso — priorize nos próximos dias.</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+      <h2 style="font-size:15px;font-weight:500">Próximos 7 dias</h2>
+      <span style="font-size:12px;color:var(--text2)">${dias} dias até a prova</span>
+    </div>
+    <div class="plano-week">${week.map(w=>`
+      <div class="plano-day${w.isHoje?' hoje':''}">
+        <div class="pd-label">${w.isHoje?'HOJE — ':''}${w.label}</div>
+        <div class="pd-disc">${w.disc}</div>
+        <div class="pd-time">${w.horas}h recomendadas</div>
+      </div>`).join('')}
+    </div>
+    <div class="divider"></div>
+    <div class="section-hd"><h2>Carga recomendada por disciplina</h2></div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      ${DISCIPLINES.map(d => {
+        const p = prog.byDisc[d.id];
+        const peso = Math.max(5, Math.round((100-p.pct)/5)*5);
+        const color = d.cat === 'geral' ? 'var(--gold)' : 'var(--teal)';
+        return `<div style="display:flex;align-items:center;gap:.75rem;padding:.3rem 0">
+          <span style="font-size:12px;color:var(--text2);width:210px;flex-shrink:0">${d.name}</span>
+          <div style="flex:1;height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden"><div style="height:100%;width:${peso}%;background:${color};border-radius:3px"></div></div>
+          <span style="font-size:11px;color:var(--text3);width:70px;text-align:right">${p.pct}% feito</span>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+
+// ===================== ESTATÍSTICAS =====================
+function renderStats() {
+  const prog = getProgress();
+  const total = Object.keys(qScores).length;
+  const acertos = Object.values(qScores).filter(Boolean).length;
+  const horas = getTotalHoras();
+  const dias = getStudiedDays();
+  const horasByDisc = {};
+  studyLogs.forEach(l => { horasByDisc[l.disc_id] = (horasByDisc[l.disc_id]||0) + l.hours; });
+  document.getElementById('stats-content').innerHTML = `
+    <div class="metrics" style="margin-bottom:1.5rem">
+      <div class="metric"><div class="mlabel">Progresso geral</div><div class="mval">${prog.pct}%</div><div class="msub">${prog.done}/${prog.total} tópicos</div></div>
+      <div class="metric"><div class="mlabel">Total de horas</div><div class="mval">${horas.toFixed(1)}h</div><div class="msub">em ${dias} dias</div></div>
+      <div class="metric"><div class="mlabel">Questões respondidas</div><div class="mval">${total}</div><div class="msub">de ${QUESTIONS.length} disponíveis</div></div>
+      <div class="metric"><div class="mlabel">Taxa de acerto</div><div class="mval">${total>0?Math.round(acertos/total*100):0}%</div><div class="msub">${acertos}/${total} corretas</div></div>
+    </div>
+    <div class="section-hd"><h2>Por disciplina</h2></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:1.5rem">
+      ${DISCIPLINES.map(d => {
+        const p = prog.byDisc[d.id];
+        const h = horasByDisc[d.id]||0;
+        const color = d.cat === 'geral' ? 'var(--gold)' : 'var(--teal)';
+        const tagClass = d.cat === 'geral' ? 'tag-geral' : 'tag-naval';
+        return `<div class="card" style="padding:.875rem 1rem">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+            <div style="display:flex;align-items:center;gap:.5rem">
+              <span class="disc-tag ${tagClass}">${d.cat==='geral'?'Geral':'Naval'}</span>
+              <span style="font-size:13px;font-weight:500">${d.name}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:.75rem">
+              <span style="font-size:11px;color:var(--text3)">${h.toFixed(1)}h</span>
+              <span style="font-size:13px;font-family:'IBM Plex Mono',monospace;color:${color}">${p.pct}%</span>
+            </div>
+          </div>
+          <div style="height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden"><div style="height:100%;width:${p.pct}%;background:${color};border-radius:3px"></div></div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">${p.done}/${p.total} tópicos concluídos</div>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+
+// ===================== NAV =====================
+function goPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (id === 'dashboard') renderDashboard();
+  if (id === 'disciplinas') renderDisciplinas();
+  if (id === 'questoes') renderQuestoes();
+  if (id === 'plano') renderPlano();
+  if (id === 'estatisticas') renderStats();
+}
+</script>
+</body>
+</html>
