@@ -1,0 +1,333 @@
+name: NPPAD Phase 2B independent reproduction
+
+on:
+  push:
+    branches:
+      - nppad-phase2b-20260820
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NPPAD_REPO: https://github.com/thu-inet/NuclearPowerPlantAccidentData.git
+  NPPAD_COMMIT: 5aca41d76005a95a4add6b3a1ba9f9c73742c826
+  PYTHONHASHSEED: "0"
+  OMP_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  NUMEXPR_NUM_THREADS: "2"
+
+jobs:
+  preflight:
+    name: preflight — official bytes, manifest, 1217 runs, 19 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: phase2b/requirements.txt
+
+      - name: Install frozen environment
+        run: python -m pip install --disable-pip-version-check -r phase2b/requirements.txt
+
+      - name: Clone official repository and pin exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout "$NPPAD_REPO" official
+          git -C official fetch --no-tags --depth=1 origin "$NPPAD_COMMIT"
+          git -C official checkout --detach "$NPPAD_COMMIT"
+          ACTUAL="$(git -C official rev-parse HEAD)"
+          printf '%s\n' "$ACTUAL" | tee OFFICIAL_HEAD.txt
+          test "$ACTUAL" = "$NPPAD_COMMIT"
+
+      - name: Materialize test fixture from official LOCA files only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p phase2b/data/nppad_loca/csv phase2b/data/nppad_loca/reports
+          for i in $(seq 1 100); do
+            ln -s "$GITHUB_WORKSPACE/official/Operation_csv_data/LOCA/${i}.csv" \
+              "phase2b/data/nppad_loca/csv/${i}.csv"
+            ln -s "$GITHUB_WORKSPACE/official/NPPAD/LOCA/${i}Transient Report.txt" \
+              "phase2b/data/nppad_loca/reports/${i}_transient_report.txt"
+          done
+
+      - name: Run preflight gates before any training
+        run: |
+          set -euo pipefail
+          python phase2b/experiments/nppad_phase2b.py preflight \
+            --repo-root official \
+            --pkg-root phase2b \
+            --out out/preflight
+
+      - name: Record source hashes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/preflight
+          sha256sum \
+            .github/workflows/nppad-phase2b-independent.yml \
+            phase2b/requirements.txt \
+            phase2b/02_test_producao_fase2b.py \
+            phase2b/experiments/nppad_spike.py \
+            phase2b/experiments/nppad_robust.py \
+            phase2b/experiments/nppad_phase2b.py \
+            > out/preflight/CODE_SHA256.txt
+          python -m pip freeze > out/preflight/pip-freeze.txt
+          cp OFFICIAL_HEAD.txt out/preflight/OFFICIAL_HEAD.txt
+
+      - name: Upload preflight artifacts — never dataset
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preflight-nppad-phase2b
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/preflight/**
+            phase2b/requirements.txt
+            phase2b/02_test_producao_fase2b.py
+            phase2b/experiments/nppad_spike.py
+            phase2b/experiments/nppad_robust.py
+            phase2b/experiments/nppad_phase2b.py
+            .github/workflows/nppad-phase2b-independent.yml
+
+  group_cv:
+    name: group-CV — ${{ matrix.domain }} — seed ${{ matrix.seed }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        domain: [FLB, LOCA, LOCAC, SGATR, SGBTR, SLBIC, RI_RW]
+        seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: phase2b/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r phase2b/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: preflight-nppad-phase2b
+          path: preflight
+      - name: Sparse clone official operation CSVs at exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout "$NPPAD_REPO" official
+          git -C official fetch --no-tags --depth=1 origin "$NPPAD_COMMIT"
+          git -C official sparse-checkout init --cone
+          git -C official sparse-checkout set Operation_csv_data
+          git -C official checkout --detach "$NPPAD_COMMIT"
+          test "$(git -C official rev-parse HEAD)" = "$NPPAD_COMMIT"
+      - name: Execute deterministic shard — weighted + unweighted
+        run: |
+          python phase2b/experiments/nppad_phase2b.py shard \
+            --repo-root official \
+            --inventory preflight/INVENTARIO_POR_EXECUCAO_REGENERADO.csv \
+            --out "out/group_cv/${{ matrix.domain }}/seed_${{ matrix.seed }}" \
+            --protocol group_cv --domain "${{ matrix.domain }}" \
+            --seed "${{ matrix.seed }}" --weighted both
+      - name: Upload shard summaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: summary-groupcv-${{ matrix.domain }}-seed${{ matrix.seed }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/group_cv/${{ matrix.domain }}/seed_${{ matrix.seed }}/**
+            !out/**/predictions_by_sample.csv.gz
+      - name: Upload sample predictions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: predictions-groupcv-${{ matrix.domain }}-seed${{ matrix.seed }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 9
+          path: out/group_cv/${{ matrix.domain }}/seed_${{ matrix.seed }}/**/predictions_by_sample.csv.gz
+
+  lofo:
+    name: LOFO — held ${{ matrix.held }} — seed ${{ matrix.seed }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        held: [FLB, LOCA, LOCAC, SGATR, SGBTR, SLBIC]
+        seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: phase2b/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r phase2b/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: preflight-nppad-phase2b
+          path: preflight
+      - name: Sparse clone official operation CSVs at exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout "$NPPAD_REPO" official
+          git -C official fetch --no-tags --depth=1 origin "$NPPAD_COMMIT"
+          git -C official sparse-checkout init --cone
+          git -C official sparse-checkout set Operation_csv_data
+          git -C official checkout --detach "$NPPAD_COMMIT"
+          test "$(git -C official rev-parse HEAD)" = "$NPPAD_COMMIT"
+      - name: Execute deterministic shard — weighted + unweighted
+        run: |
+          python phase2b/experiments/nppad_phase2b.py shard \
+            --repo-root official \
+            --inventory preflight/INVENTARIO_POR_EXECUCAO_REGENERADO.csv \
+            --out "out/lofo/${{ matrix.held }}/seed_${{ matrix.seed }}" \
+            --protocol lofo --domain "${{ matrix.held }}" \
+            --seed "${{ matrix.seed }}" --weighted both
+      - name: Upload shard summaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: summary-lofo-${{ matrix.held }}-seed${{ matrix.seed }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/lofo/${{ matrix.held }}/seed_${{ matrix.seed }}/**
+            !out/**/predictions_by_sample.csv.gz
+      - name: Upload sample predictions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: predictions-lofo-${{ matrix.held }}-seed${{ matrix.seed }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 9
+          path: out/lofo/${{ matrix.held }}/seed_${{ matrix.seed }}/**/predictions_by_sample.csv.gz
+
+  extrapolation:
+    name: extrapolation — ${{ matrix.domain }} — seed ${{ matrix.seed }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        domain: [FLB, LOCA, LOCAC, SGATR, SGBTR, SLBIC, RI_RW]
+        seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: phase2b/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r phase2b/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: preflight-nppad-phase2b
+          path: preflight
+      - name: Sparse clone official operation CSVs at exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout "$NPPAD_REPO" official
+          git -C official fetch --no-tags --depth=1 origin "$NPPAD_COMMIT"
+          git -C official sparse-checkout init --cone
+          git -C official sparse-checkout set Operation_csv_data
+          git -C official checkout --detach "$NPPAD_COMMIT"
+          test "$(git -C official rev-parse HEAD)" = "$NPPAD_COMMIT"
+      - name: Execute deterministic shard — weighted + unweighted
+        run: |
+          python phase2b/experiments/nppad_phase2b.py shard \
+            --repo-root official \
+            --inventory preflight/INVENTARIO_POR_EXECUCAO_REGENERADO.csv \
+            --out "out/extrapolation/${{ matrix.domain }}/seed_${{ matrix.seed }}" \
+            --protocol extrapolation --domain "${{ matrix.domain }}" \
+            --seed "${{ matrix.seed }}" --weighted both
+      - name: Upload shard summaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: summary-extrap-${{ matrix.domain }}-seed${{ matrix.seed }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/extrapolation/${{ matrix.domain }}/seed_${{ matrix.seed }}/**
+            !out/**/predictions_by_sample.csv.gz
+      - name: Upload sample predictions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: predictions-extrap-${{ matrix.domain }}-seed${{ matrix.seed }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 9
+          path: out/extrapolation/${{ matrix.domain }}/seed_${{ matrix.seed }}/**/predictions_by_sample.csv.gz
+
+  aggregate:
+    name: consolidate all independent shards
+    needs: [group_cv, lofo, extrapolation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: phase2b/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r phase2b/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: summary-*
+          path: downloaded-summaries
+      - uses: actions/download-artifact@v4
+        with:
+          name: preflight-nppad-phase2b
+          path: preflight
+      - name: Consolidate metrics, execution-level results, bootstrap CIs and seed summaries
+        run: |
+          python phase2b/experiments/nppad_phase2b.py aggregate \
+            --root downloaded-summaries \
+            --out consolidated
+      - name: Verify no dataset paths are being published
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -d consolidated/Operation_csv_data
+          test ! -d consolidated/NPPAD
+          test ! -d preflight/Operation_csv_data
+          test ! -d preflight/NPPAD
+      - name: Upload final consolidated reproducibility artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NPPAD-PHASE2B-INDEPENDENT-FINAL
+          retention-days: 7
+          compression-level: 9
+          path: |
+            consolidated/**
+            preflight/**
+            phase2b/requirements.txt
+            phase2b/02_test_producao_fase2b.py
+            phase2b/experiments/nppad_spike.py
+            phase2b/experiments/nppad_robust.py
+            phase2b/experiments/nppad_phase2b.py
+            .github/workflows/nppad-phase2b-independent.yml
