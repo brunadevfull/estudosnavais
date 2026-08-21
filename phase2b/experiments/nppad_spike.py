@@ -90,7 +90,7 @@ def evaluate(model_name: str, model, data: pd.DataFrame, features: list[str], ho
         # O CSV tem passo de 10 s, enquanto o relatório registra o scram a cada
         # 0,5 s. Usa-se a última observação disponível antes da atuação física.
         at_scram = run.loc[run.TIME <= scram].tail(1)
-        e_at_p = int(at_scram.E.iloc[0])
+        e_at_p_ref = int(at_scram.E.iloc[0])
         event_rows.append({
             "model": model_name,
             "severity": int(severity),
@@ -99,9 +99,9 @@ def evaluate(model_name: str, model, data: pd.DataFrame, features: list[str], ho
             "earliest_E_in_target_window_s": earliest_target,
             "qualified_lead_s": scram - earliest_target if np.isfinite(earliest_target) else np.nan,
             "flags_too_early": int(len(too_early)),
-            "E_at_P": e_at_p,
+            "E_at_P_ref": e_at_p_ref,
             "Q1_actuation_s": scram,
-            "Q2_actuation_s": scram if e_at_p else np.nan,
+            "Q2_actuation_s": scram if e_at_p_ref else np.nan,
             "Q3_actuation_s": min(scram, earliest_any) if np.isfinite(earliest_any) else scram,
             "Q4_actuation_s": earliest_any,
         })
@@ -118,7 +118,7 @@ def evaluate(model_name: str, model, data: pd.DataFrame, features: list[str], ho
         "runs_detected_in_target_window": int(events.qualified_lead_s.notna().sum()),
         "median_qualified_lead_s": float(events.qualified_lead_s.median()),
         "runs_with_too_early_flags": int((events.flags_too_early > 0).sum()),
-        "q2_vetoes_at_scram": int(events.Q2_actuation_s.isna().sum()),
+        "q2_noncorroborations_at_P_ref": int(events.Q2_actuation_s.isna().sum()),
     }
     test.insert(0, "model", model_name)
     return metrics, events, test

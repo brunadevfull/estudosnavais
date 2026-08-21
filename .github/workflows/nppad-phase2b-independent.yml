@@ -1,4 +1,4 @@
-name: NPPAD Phase 2B independent reproduction
+name: NPPAD Phase 2B independent reproduction v2
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: nppad-phase2b-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   NPPAD_REPO: https://github.com/thu-inet/NuclearPowerPlantAccidentData.git
@@ -89,9 +93,17 @@ jobs:
         with:
           name: preflight-nppad-phase2b
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: error
+          path: out/preflight/
+
+      - name: Upload reproduction code and configuration
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reproduction-code-nppad-phase2b
+          retention-days: 7
+          if-no-files-found: error
           path: |
-            out/preflight/**
             phase2b/requirements.txt
             phase2b/02_test_producao_fase2b.py
             phase2b/experiments/nppad_spike.py

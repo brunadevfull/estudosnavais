@@ -56,7 +56,7 @@ def evaluate(protocol, split_id, train, val, test, features, normal, atws, persi
             rows.append({"protocol":protocol,"split_id":split_id,"model":name,"severity":int(sev),
                          "scram_time_s":s,"detected_in_60s":int(not hit.empty),
                          "lead_s":s-float(hit.TIME.min()) if not hit.empty else np.nan,
-                         "too_early":int(not prior.empty),"E_at_P":at_p,"Q2_veto":1-at_p})
+                         "too_early":int(not prior.empty),"E_at_P_ref":at_p,"Q2_noncorroboration":1-at_p})
         ev = pd.DataFrame(rows); events.append(ev)
         nprob = model.predict_proba(normal[features])[:, 1]
         nraw = pd.Series(nprob >= cut); ne = nraw.rolling(persist_n, min_periods=persist_n).sum().eq(persist_n)
@@ -68,7 +68,7 @@ def evaluate(protocol, split_id, train, val, test, features, normal, atws, persi
                         "test_recall":recall_score(scored.y,scored.E,zero_division=0),
                         "test_auc":roc_auc_score(scored.y,scored.prob),
                         "runs":len(ev),"detected_runs":int(ev.detected_in_60s.sum()),
-                        "too_early_runs":int(ev.too_early.sum()),"q2_vetoes":int(ev.Q2_veto.sum()),
+                        "too_early_runs":int(ev.too_early.sum()),"q2_noncorroborations":int(ev.Q2_noncorroboration.sum()),
                         "median_lead_s":float(ev.lead_s.median()),
                         "normal_flagged_rows":int(ne.sum()),"normal_any_actuation":bool(ne.any()),
                         "atws_flagged_rows":int(ae.sum()),"atws_any_actuation":bool(ae.any())})
@@ -93,7 +93,7 @@ def main():
     tr=data[data.severity<=70]; va=data[(data.severity>=71)&(data.severity<=80)]; te=data[data.severity>=81]
     m,e,pred=evaluate("extrapolation","81-100",tr,va,te,features,normal,atws,a.persistence); all_m+=m; all_e+=e; all_p+=pred
     pd.DataFrame(all_m).to_csv(a.out/"metrics.csv",index=False); pd.concat(all_e).to_csv(a.out/"events.csv",index=False); pd.concat(all_p).to_csv(a.out/"predictions_by_sample.csv",index=False)
-    summary=pd.DataFrame(all_m).groupby(["protocol","model"]).agg({"test_f1":["mean","min"],"detected_runs":"sum","runs":"sum","too_early_runs":"sum","q2_vetoes":"sum","normal_any_actuation":"sum","atws_any_actuation":"sum"})
+    summary=pd.DataFrame(all_m).groupby(["protocol","model"]).agg({"test_f1":["mean","min"],"detected_runs":"sum","runs":"sum","too_early_runs":"sum","q2_noncorroborations":"sum","normal_any_actuation":"sum","atws_any_actuation":"sum"})
     (a.out/"summary.txt").write_text(summary.to_string()); (a.out/"config.json").write_text(json.dumps({"horizon_s":60,"persistence_samples":a.persistence,"sampling_s":10,"features":features},indent=2))
     print(summary.to_string())
 

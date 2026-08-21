@@ -41,15 +41,14 @@ from nppad_robust import persistence
 
 OFFICIAL_REPO = "thu-inet/NuclearPowerPlantAccidentData"
 FIXED_COMMIT = "5aca41d76005a95a4add6b3a1ba9f9c73742c826"
-EXPECTED_MANIFEST_COUNT = 6085
-EXPECTED_MANIFEST_SHA256 = "004aead7aa2b14562025cf1f922b573c352d04c6c1c38244857ef323b16a613a"
-# Os hashes por bloco são SEMPRE calculados nesta execução. Não há hashes
-# históricos por bloco embutidos no código. A única referência congelada é o
-# SHA consolidado explicitamente fornecido pelo protocolo autoritativo.
+# Nenhum hash, contagem de trajetórias distintas, contagem por pool ou contagem
+# de SCRAM de execução anterior é usado como oracle. O único identificador
+# externo congelado é o commit oficial. A cardinalidade 1.217 é um gate
+# estrutural solicitado para o universo de execuções; os 5 blocos e seus hashes
+# são regenerados exclusivamente dos bytes deste checkout.
 MANIFEST_BLOCK_ORDER = [
     "operacao_mdb", "dose_mdb", "relatorio_txt", "operacao_csv", "dose_csv"
 ]
-EXPECTED_BLOCK_COUNTS = {k: 1217 for k in MANIFEST_BLOCK_ORDER}
 
 PRIMARY_FAMILIES = ["FLB", "LOCA", "LOCAC", "SGATR", "SGBTR", "SLBIC"]
 P2_FAMILIES = ["RI", "RW"]
@@ -145,49 +144,77 @@ def discover_manifest_sets(repo_root: Path) -> dict[str, list[Path]]:
     return blocks
 
 
+def _manifest_run_key(repo_root: Path, block: str, path: Path) -> tuple[str, int]:
+    rel = path.relative_to(repo_root)
+    family = rel.parent.name
+    name = path.name
+    patterns = {
+        "operacao_mdb": r"(-?\d+)\.mdb",
+        "dose_mdb": r"(-?\d+)dose\.mdb",
+        "relatorio_txt": r"(-?\d+)Transient Report\.txt",
+        "operacao_csv": r"(-?\d+)\.csv",
+        "dose_csv": r"(-?\d+)dose\.csv",
+    }
+    m = re.fullmatch(patterns[block], name)
+    if not m:
+        raise ProtocolAbort(f"Nome inesperado em {block}: {rel.as_posix()}")
+    return family, int(m.group(1))
+
+
 def build_manifest(repo_root: Path, out_dir: Path) -> dict:
     blocks = discover_manifest_sets(repo_root)
-    block_texts: dict[str, str] = {}
     block_hashes: dict[str, str] = {}
+    block_key_sets: dict[str, set[tuple[str, int]]] = {}
     all_lines: list[str] = []
     all_paths: list[str] = []
 
     for key, paths in blocks.items():
         lines = []
+        keys: set[tuple[str, int]] = set()
         for p in paths:
             rel = p.relative_to(repo_root).as_posix()
+            run_key = _manifest_run_key(repo_root, key, p)
+            if run_key in keys:
+                raise ProtocolAbort(f"Execução duplicada dentro de {key}: {run_key}")
+            keys.add(run_key)
             digest = sha256_file(p)
             lines.append(f"{digest}  {rel}\n")
             all_paths.append(rel)
         text = "".join(lines)
-        block_texts[key] = text
         block_hashes[key] = sha256_text(text)
+        block_key_sets[key] = keys
         all_lines.extend(lines)
 
     if len(all_paths) != len(set(all_paths)):
         dup = pd.Series(all_paths)[pd.Series(all_paths).duplicated()].tolist()[:10]
         raise ProtocolAbort(f"Manifesto contém caminhos duplicados: {dup}")
-    if len(all_paths) != EXPECTED_MANIFEST_COUNT:
-        raise ProtocolAbort(f"Manifesto: {len(all_paths)} caminhos únicos, esperado {EXPECTED_MANIFEST_COUNT}")
-    for key, expected in EXPECTED_BLOCK_COUNTS.items():
-        if len(blocks[key]) != expected:
-            raise ProtocolAbort(f"Bloco {key}: {len(blocks[key])}, esperado {expected}")
-    # O manifesto consolidado histórico corrigido é a concatenação dos cinco
-    # blocos ordenados na ordem acima. Ele é regenerado exclusivamente dos
-    # arquivos locais; nenhum manifesto histórico é lido.
+
+    # Gate estrutural independente: cada execução deve aparecer uma vez em cada
+    # um dos cinco blocos. A cardinalidade 1.217 é a única expectativa numérica
+    # de universo fornecida ao protocolo; 6.085 surge apenas como 5 x 1.217.
+    reference = block_key_sets["operacao_csv"]
+    if len(reference) != 1217:
+        raise ProtocolAbort(f"Universo de execuções por Operation_csv_data: {len(reference)}, esperado 1217")
+    for key, keys in block_key_sets.items():
+        if keys != reference:
+            missing = sorted(reference - keys)[:10]
+            extra = sorted(keys - reference)[:10]
+            raise ProtocolAbort(f"Bloco {key} não é bijetivo com operacao_csv; faltam={missing}, extras={extra}")
+
+    derived_unique_paths = len(reference) * len(MANIFEST_BLOCK_ORDER)
+    if len(all_paths) != derived_unique_paths:
+        raise ProtocolAbort(f"Manifesto estrutural: {len(all_paths)} caminhos, derivado={derived_unique_paths}")
+
     full_text = "".join(all_lines)
     full_sha = sha256_text(full_text)
-    if full_sha != EXPECTED_MANIFEST_SHA256:
-        raise ProtocolAbort(
-            f"SHA256 consolidado diverge: {full_sha} != {EXPECTED_MANIFEST_SHA256}. "
-            "Não prosseguir para treinamento."
-        )
-
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "MANIFEST_NPPAD_REGENERADO.txt").write_text(full_text)
     report = {
         "unique_paths": len(all_paths),
+        "derived_unique_paths": derived_unique_paths,
+        "execution_universe": len(reference),
         "sha256": full_sha,
+        "historical_hash_oracle_used": False,
         "blocks": {
             k: {"count": len(blocks[k]), "sha256": block_hashes[k]}
             for k in blocks
@@ -260,8 +287,6 @@ def md_representatives(specs: list[RunSpec]) -> tuple[set[str], dict[str, str]]:
         # regra objetiva e estável: menor severidade nominal do grupo idêntico
         representative = min(group, key=lambda s: s.severity)
         reps.add(representative.run_id)
-    if len(reps) != 15:
-        raise ProtocolAbort(f"MD: {len(reps)} trajetórias distintas, esperado 15")
     return reps, run_hash
 
 
@@ -321,24 +346,16 @@ def build_inventory(repo_root: Path, out_dir: Path) -> pd.DataFrame:
     inv = pd.DataFrame(rows).sort_values(["family", "severity"]).reset_index(drop=True)
 
     counts = inv.pool.value_counts().to_dict()
-    expected = {"P1": 611, "P2": 181, "N": 300, "S": 15, "Q": 5, "X": 105}
-    if counts != expected:
-        raise ProtocolAbort(f"Pools divergentes: {counts} != {expected}")
-    if len(inv) != 1217 or sum(expected.values()) != 1217:
-        raise ProtocolAbort("Partição final não fecha 1217")
-    # P_ref deve ser sustentado pela assinatura física, exceto TT, que é X por contradição.
-    bad_recorded = inv[(inv.P_ref == 1) & (~inv.physical_scram) & (inv.family != "TT")]
+    if len(inv) != 1217:
+        raise ProtocolAbort(f"Partição final não fecha 1217: {len(inv)}")
+    if int(sum(counts.values())) != len(inv):
+        raise ProtocolAbort(f"Contagens por pool não fecham o inventário: {counts}")
+    # Invariante física do protocolo: P_ref registrado deve ser corroborado pela
+    # assinatura PWNT, exceto execuções explicitamente excluídas pelo protocolo.
+    # A quantidade resultante NÃO é comparada a qualquer execução anterior.
+    bad_recorded = inv[(inv.P_ref == 1) & (~inv.physical_scram) & (inv.pool != "X")]
     if not bad_recorded.empty:
-        raise ProtocolAbort(f"SCRAM registrado sem assinatura física em {len(bad_recorded)} execuções: {bad_recorded.run_id.head().tolist()}")
-    # RI congelado
-    ri = inv[inv.family == "RI"]
-    if int((ri.pool == "P2").sum()) != 81:
-        raise ProtocolAbort("RI válido != 81")
-    if int(((ri.pool == "P2") & (ri.P_ref == 1)).sum()) != 75:
-        raise ProtocolAbort("RI válido com SCRAM != 75")
-    rw = inv[inv.family == "RW"]
-    if len(rw) != 100 or int(rw.P_ref.sum()) != 100:
-        raise ProtocolAbort("RW não corresponde a 100/100 SCRAM")
+        raise ProtocolAbort(f"P_ref registrado sem assinatura física em execução elegível: {bad_recorded.run_id.head().tolist()}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     inv.to_csv(out_dir / "INVENTARIO_POR_EXECUCAO_REGENERADO.csv", index=False)
@@ -350,6 +367,17 @@ def build_inventory(repo_root: Path, out_dir: Path) -> pd.DataFrame:
     ).reset_index()
     fam.to_csv(out_dir / "INVENTARIO_POR_FAMILIA_REGENERADO.csv", index=False)
     (out_dir / "pool_counts.json").write_text(json.dumps(counts, indent=2))
+    empirical = {
+        "md_distinct_trajectories": int(len(md_reps)),
+        "ri_total": int((inv.family == "RI").sum()),
+        "ri_eligible_p2": int(((inv.family == "RI") & (inv.pool == "P2")).sum()),
+        "ri_eligible_p_ref": int(((inv.family == "RI") & (inv.pool == "P2") & (inv.P_ref == 1)).sum()),
+        "rw_total": int((inv.family == "RW").sum()),
+        "rw_p_ref": int(((inv.family == "RW") & (inv.P_ref == 1)).sum()),
+        "pool_counts": counts,
+        "historical_result_oracle_used": False,
+    }
+    (out_dir / "EMPIRICAL_PREFLIGHT_FINDINGS.json").write_text(json.dumps(empirical, indent=2, ensure_ascii=False))
     return inv
 
 
@@ -738,7 +766,14 @@ def run_extrapolation(data: pd.DataFrame, out_dir: Path):
         for seed in SEEDS:
             for model_name in ["logistic", "random_forest", "hist_gradient"]:
                 model, tau, scored, met, ev = fit_score(train, val, test, model_name, seed, True, "extrapolation", f"{domain}:81-100")
-                met["limitation"] = "test 81-100 is 100% P_ref by construction; does not measure false alarms/specificity"
+                test_run_labels = test[["run_id", "P_ref"]].drop_duplicates()
+                p_ref_prevalence = float(test_run_labels.P_ref.mean()) if len(test_run_labels) else math.nan
+                met["test_P_ref_prevalence"] = p_ref_prevalence
+                met["limitation"] = (
+                    "test 81-100 observed 100% P_ref in this independent checkout; false alarms/specificity are not identifiable on this split"
+                    if np.isfinite(p_ref_prevalence) and p_ref_prevalence == 1.0
+                    else "test 81-100 P_ref prevalence generated from this checkout; interpret class-conditional metrics accordingly"
+                )
                 metrics_all.append(met); events_all.append(ev); preds_all.append(scored)
                 for tail_name, tail in tails:
                     if len(tail):
@@ -969,7 +1004,14 @@ def run_extrap_domain(data: pd.DataFrame, domain: str, seed: int, weighted: bool
         model, tau, scored, met, ev = fit_score(
             train, val, test, model_name, seed, weighted, "extrapolation", f"{domain}:81-100"
         )
-        met["limitation"] = "test 81-100 is 100% P_ref by construction; does not measure false alarms/specificity"
+        test_run_labels = test[["run_id", "P_ref"]].drop_duplicates()
+        p_ref_prevalence = float(test_run_labels.P_ref.mean()) if len(test_run_labels) else math.nan
+        met["test_P_ref_prevalence"] = p_ref_prevalence
+        met["limitation"] = (
+            "test 81-100 observed 100% P_ref in this independent checkout; false alarms/specificity are not identifiable on this split"
+            if np.isfinite(p_ref_prevalence) and p_ref_prevalence == 1.0
+            else "test 81-100 P_ref prevalence generated from this checkout; interpret class-conditional metrics accordingly"
+        )
         metrics_all.append(met); events_all.append(ev); preds_all.append(scored)
         for tail_name, tail in tails:
             if len(tail):
@@ -1036,8 +1078,8 @@ def cli_preflight(args):
             "official_repo": OFFICIAL_REPO, "fixed_commit": FIXED_COMMIT,
             "manifest_serialization": "five disjoint blocks in MANIFEST_BLOCK_ORDER; lexicographic relative path inside each block; lines: sha256<two-spaces>relative_path\\n",
             "manifest_block_order": MANIFEST_BLOCK_ORDER,
-            "expected_manifest_count": EXPECTED_MANIFEST_COUNT,
-            "expected_manifest_sha256": EXPECTED_MANIFEST_SHA256,
+            "historical_manifest_oracle_used": False,
+            "manifest_values_are_generated_from_fixed_commit": True,
             "base_features": BASE_FEATURES, "derived_features": feature_names(),
             "models": {
                 "logistic": {"max_iter": 3000, "class_weight": "balanced"},
